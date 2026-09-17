@@ -1,9 +1,10 @@
 /* File generated automatically by the QuickJS-ng compiler. */
 
-#include "aijsondblib.h"
+#include "aijsondblibbe.h"
 #include "../aijsondbexcel/aijsondbimportexcelplus.h"
 #include <stdio.h>
 #include "../third_party/cli11/CLI11.hpp"
+using namespace DB_BE;
 
 int main(int argc, char **argv)
 {
@@ -62,8 +63,8 @@ int main(int argc, char **argv)
 
   if(iload!=0)
   {
-    const char* err=aijsondb_last_error();
-    printf(err);
+    std::string err=aijsondb_last_error();
+    printf(err.c_str());
     return 1;
   }
 

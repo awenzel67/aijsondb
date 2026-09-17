@@ -360,25 +360,25 @@ bool ExcelImporterPlus::import(const std::string& filepath, std::map<std::string
                             js["properties"][sheetname]["items"]["properties"][header]["type"] = "string";
                             break;
                         case E_EXCEL_LOGICAL_TYPE::BOOLEAN:
-                            js["properties"][sheetname]["items"]["properties"][header]["type"] = "boolean";
+                            js["properties"][sheetname]["items"]["properties"][header]["type"] = jsoncons::json::parse("[\"boolean\",\"null\"]");// "boolean";
                             break;
                         case E_EXCEL_LOGICAL_TYPE::DOUBLE:
-                            js["properties"][sheetname]["items"]["properties"][header]["type"] = "number";
+                            js["properties"][sheetname]["items"]["properties"][header]["type"] = jsoncons::json::parse("[\"number\",\"null\"]");
                             break;
                         case E_EXCEL_LOGICAL_TYPE::INTEGER:
-                            js["properties"][sheetname]["items"]["properties"][header]["type"] = "integer";
+                            js["properties"][sheetname]["items"]["properties"][header]["type"] = jsoncons::json::parse("[\"integer\",\"null\"]");// "integer";
                             break;
                         case E_EXCEL_LOGICAL_TYPE::EMPTY:
                             js["properties"][sheetname]["items"]["properties"][header]["type"] = "null";
                             break;
                         case E_EXCEL_LOGICAL_TYPE::TIME:
-                            js["properties"][sheetname]["items"]["properties"][header]["type"] = "number";
+                            js["properties"][sheetname]["items"]["properties"][header]["type"] = jsoncons::json::parse("[\"number\",\"null\"]");
                             break;
                         case E_EXCEL_LOGICAL_TYPE::DATE:
-                            js["properties"][sheetname]["items"]["properties"][header]["type"] = "string";
+                            js["properties"][sheetname]["items"]["properties"][header]["type"] = jsoncons::json::parse("[\"string\",\"null\"]");// "string";
                             break;
                         case E_EXCEL_LOGICAL_TYPE::DATE_TIME:
-                            js["properties"][sheetname]["items"]["properties"][header]["type"] = "string";
+                            js["properties"][sheetname]["items"]["properties"][header]["type"] = jsoncons::json::parse("[\"string\",\"null\"]");//"string";
                             break;
                         default:
                             js["properties"][sheetname]["items"]["properties"][header]["type"] = "string";

@@ -1,9 +1,10 @@
 
 #include "quickjs.h"
 #include "quickjs-libc.h"
-#include "aijsondblib.h"
+#include "aijsondblibbe.h"
 #include "aijsondbindex.h"
 
+using namespace DB_BE;
 
 const char* CREATE_INDEX_JS_1 = R"(
 let buckets=aijsondb_buckets();

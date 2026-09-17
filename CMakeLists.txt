@@ -38,7 +38,24 @@ endif()
 set(ENV{TEST_DOMINO_DATA} ${PROJECT_SOURCE_DIR}/data)
 message($ENV{TEST_DOMINO_DATA})
 
-include_directories(${PROJECT_SOURCE_DIR}/aijsondb  ${PROJECT_SOURCE_DIR}/third_party/quickjs-ng ${PROJECT_SOURCE_DIR}/third_party/jsoncons/include ${PROJECT_SOURCE_DIR}/third_party/bw-tempdir)
+include(FetchContent)
+FetchContent_Declare(cpr GIT_REPOSITORY https://github.com/libcpr/cpr.git
+                         GIT_TAG 1.14.2) # Replace with your desired git commit from: https://github.com/libcpr/cpr/releases
+# Optionen VOR MakeAvailable setzen
+# PSL (Public Suffix List) / Meson-Abhängigkeit vollständig deaktivieren
+set(CPR_CURL_USE_LIBPSL OFF CACHE BOOL "" FORCE)
+set(CPR_USE_SYSTEM_LIB_PSL OFF CACHE BOOL "" FORCE)
+set(CPR_ENABLE_SSL ON CACHE BOOL "" FORCE)
+set(CPR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(DISABLE_LIBPSL ON CACHE BOOL "" FORCE)
+
+# Optional: SSL auf Windows Schannel stellen (verhindert OpenSSL-Suchfehler)
+set(CPR_USE_SYSTEM_CURL OFF CACHE BOOL "" FORCE)
+set(SELECT_SSL_BACKEND "SCHANNEL" CACHE STRING "" FORCE)
+
+FetchContent_MakeAvailable(cpr)
+
+include_directories(${PROJECT_SOURCE_DIR}/aijsondb  ${PROJECT_SOURCE_DIR}/third_party/quickjs-ng ${PROJECT_SOURCE_DIR}/third_party/jsoncons/include ${PROJECT_SOURCE_DIR}/third_party/bw-tempdir ${PROJECT_SOURCE_DIR}/third_party/cpp-httplib)
 
 if(${CMAKE_CXX_STANDARD} MATCHES  "20")
 add_library( 
@@ -71,22 +88,21 @@ add_executable(aijsondbcli)
 target_sources(aijsondbcli
   PRIVATE
     aijsondbcli/main.cpp
-    aijsondb/aijsondblib.cpp
     aijsondb/aijsondbindex.cpp
     third_party/quickjs-ng/quickjs-amalgam.c
- "aijsondb/aijsondbresolver.cpp" "aijsondb/aijsondbloadwithimporter.cpp")
+ "aijsondb/aijsondbresolver.cpp" "aijsondb/aijsondbloadwithimporter.cpp" "aijsondb/aijsondbBackendJSONFile.cpp" "aijsondb/aijsondbBackendCouchDB.cpp" "aijsondb/aijsondblibbe.cpp" "aijsondb/aijsondbBackend.cpp")
 
-target_link_libraries(aijsondbcli PRIVATE aijsondbexcellib)
+target_link_libraries(aijsondbcli PRIVATE aijsondbexcellib PRIVATE cpr::cpr)
 target_include_directories(aijsondbcli PRIVATE ${OpenXLSX_INCLUDES})
 set_target_properties(aijsondbcli PROPERTIES
   INSTALL_RPATH_USE_LINK_PATH TRUE
 )
 
 add_library( 
-    aijsondbc   SHARED aijsondbc/aijsondbc.cpp aijsondb/aijsondblib.cpp aijsondb/aijsondbindex.cpp third_party/quickjs-ng/quickjs-amalgam.c 
- "aijsondb/aijsondbresolver.cpp" "aijsondb/aijsondbloadwithimporter.cpp")
+    aijsondbc   SHARED aijsondbc/aijsondbc.cpp aijsondb/aijsondbindex.cpp third_party/quickjs-ng/quickjs-amalgam.c 
+ "aijsondb/aijsondbresolver.cpp" "aijsondb/aijsondbloadwithimporter.cpp" "aijsondb/aijsondbBackendJSONFile.cpp" "aijsondb/aijsondbBackendCouchDB.cpp" "aijsondb/aijsondblibbe.cpp" "aijsondb/aijsondbBackend.cpp")
 
-target_link_libraries(aijsondbc PRIVATE aijsondbexcellib)
+target_link_libraries(aijsondbc PRIVATE aijsondbexcellib PRIVATE cpr::cpr)
 
 
 Include(FetchContent)
@@ -121,10 +137,10 @@ target_sources(aijsontests
   #  third_party/quickjs-ng/quickjs-amalgam.c
  #"aijsondb/aijsondbresolver.cpp" 
  #"aijsondb/aijsondbloadwithimporter.cpp"
-)
+ "aijsondb/aijsondbBackendJSONFile.cpp" "aijsondb/aijsondbBackendCouchDB.cpp" "aijsondb/aijsondblibbe.cpp" "aijsondb/aijsondbBackend.cpp")
 target_compile_definitions(aijsontests PUBLIC TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/")
 #target_link_libraries(aijsontests PRIVATE Catch2::Catch2WithMain ${PROJECT_LINK_DIR}/${PROJECT_LINK_LIBS} ${PROJECT_LINK_DIR}/miniz.lib ${PROJECT_LINK_DIR}/nowide.lib ${PROJECT_LINK_DIR}/pugixml.lib)
-target_link_libraries(aijsontests PRIVATE Catch2::Catch2WithMain aijsondbexcellib)
+target_link_libraries(aijsontests PRIVATE Catch2::Catch2WithMain aijsondbexcellib cpr::cpr)
 #target_include_directories(aijsontests PRIVATE ${OpenXLSX_INCLUDES})
 
 
