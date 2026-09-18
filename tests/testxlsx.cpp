@@ -34,18 +34,16 @@ enum E_BACKEND_EX {
 	E_COUCHDB = 1
 };
 
-E_BACKEND_EX TEST_BACKEND_EX = E_BACKEND_EX::E_COUCHDB;
+E_BACKEND_EX TEST_BACKEND_EX = E_BACKEND_EX::E_JSON_FILE;
+
+TempDir temp_dir;
 
 std::string set_test_excel_conn_string()
 {
-	TempDir temp_dir;
-	std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
-
 	if (TEST_BACKEND_EX == E_BACKEND_EX::E_JSON_FILE)
 	{
-		std::string path_data = test_data_dir_xlsx();
-		path_data += "500 KB_V3XX.json";
-		return path_data;
+		std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
+		return path_data.string();
 	}
 	else if (TEST_BACKEND_EX == E_BACKEND_EX::E_COUCHDB)
 		return "CouchDB http://admin:Tika.Es65@localhost:5984/test_excel";

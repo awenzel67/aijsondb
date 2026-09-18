@@ -9,15 +9,17 @@ bool IBackend::validate_object(const std::string& bucket, jsoncons::json& jobj, 
 	jarr.push_back(jo);
 	jsoncons::json ja;
 	ja[bucket.c_str()] = jarr;
+	
 	/*
 	std::string sh;
 	ja.dump(sh);
 	std::cout << "Validating object: " << sh << std::endl;
 	*/
+
 	bool valid = true;
 	try
 	{
-		compiled.validate(ja);
+	   valid=compiled.is_valid(ja);
 	}
 	catch (const std::exception& e)
 	{

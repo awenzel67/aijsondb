@@ -18,7 +18,7 @@ enum E_BACKEND {
 	E_COUCHDB=1
 };
 
-E_BACKEND TEST_BACKEND = E_BACKEND::E_COUCHDB;
+E_BACKEND TEST_BACKEND = E_BACKEND::E_JSON_FILE;
 
 
 const char* test_data_dir()
@@ -43,7 +43,7 @@ std::string set_test_conn_string()
 	if (TEST_BACKEND == E_BACKEND::E_JSON_FILE)
 	{
 		std::string path_data = test_data_dir();
-		path_data += "500 KB_V3XX.json";
+		path_data += "500 KB_V3.json";
 		return path_data;
 	}
 	else if (TEST_BACKEND == E_BACKEND::E_COUCHDB)

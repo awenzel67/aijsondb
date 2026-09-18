@@ -152,6 +152,23 @@ std::string  BackendCouch::couch_get_doc(int index)
 	}
 }
 
+std::vector<std::string>  BackendCouch::couch_get_doc_page(int start)
+{
+	std::vector<std::string> ret;
+	//std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_only_docs_array + "?skip=" + std::to_string(index) + "&limit=1&include_docs=true";
+
+	std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_only_docs_array + "?skip=" + std::to_string(start) + "&limit="+ std::to_string(_page_size)+"&include_docs=true";
+	cpr::Response r = cpr::Get(cpr::Url{ url });
+	if (r.status_code == 200) {
+		auto data = jsoncons::json::parse(r.text);
+		size_t nrows = data["rows"].size();
+		for (size_t irow=0;irow<nrows;irow++) {
+			ret.push_back(data["rows"][irow]["doc"].to_string());
+		}
+	}
+	return ret;
+}
+
 std::string  BackendCouch::couch_get_doc(const std::string& bucket,int index)
 {
 	std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_bucket_docs_array + "?skip=" + std::to_string(index) + "&limit=1&include_docs=true&key=\""+bucket+"\"";
@@ -169,6 +186,23 @@ std::string  BackendCouch::couch_get_doc(const std::string& bucket,int index)
 	{
 		return "";
 	}
+}
+
+std::vector<std::string>  BackendCouch::couch_get_doc_page(const std::string& bucket,int start)
+{
+	std::vector<std::string> ret;
+	//std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_only_docs_array + "?skip=" + std::to_string(start) + "&limit=" + " &include_docs = true";
+	std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_bucket_docs_array + "?skip=" + std::to_string(start) + "&limit=" + std::to_string(_page_size) + "&include_docs=true&key=\"" + bucket + "\"";
+
+	cpr::Response r = cpr::Get(cpr::Url{ url });
+	if (r.status_code == 200) {
+		auto data = jsoncons::json::parse(r.text);
+		size_t nrows = data["rows"].size();
+		for (size_t irow = 0; irow < nrows; irow++) {
+			ret.push_back(data["rows"][irow]["doc"].to_string());
+		}
+	}
+	return ret;
 }
 
 bool  BackendCouch::couch_save_doc(const std::string& bucket,const std::string& sdoc)
@@ -199,14 +233,14 @@ bool  BackendCouch::couch_save_doc(const std::string& bucket,const std::string& 
 
 int BackendCouch::db_init() {
 	jsoncons::json designDoc;
-	jsoncons::json viewCount=db_view(_bucket_key);
+	jsoncons::json viewCount = db_view(_bucket_key);
 
 	if (!db_exists(_data_base)) {
 		last_error_message = "Error opening data file";
 		return -1;
 	}
 	bool isNew = false;
-	cpr::Response r = cpr::Get(cpr::Url{ get_couch_talk_design_doc_url()});
+	cpr::Response r = cpr::Get(cpr::Url{ get_couch_talk_design_doc_url() });
 	if (r.status_code == 200) {
 		designDoc = jsoncons::json::parse(r.text);
 		if (_forceView) {
@@ -217,7 +251,7 @@ int BackendCouch::db_init() {
 		isNew = true;
 		designDoc = viewCount;
 	}
-	if (designDoc.is_object() && designDoc.size()>0 && (_forceView || isNew)) {
+	if (designDoc.is_object() && designDoc.size() > 0 && (_forceView || isNew)) {
 		std::string surl = get_couch_talk_design_doc_url();
 		std::string dd = designDoc.to_string();
 		auto resUpSert = cpr::Put(cpr::Url(surl),
@@ -235,17 +269,17 @@ int BackendCouch::db_init() {
 	do {
 		current = couch_get_doc(i);
 		if (!current.empty()) {
-			
+
 		}
 		i++;
 	} while (!current.empty());
 	return 0;
 	*/
-	
+
 
 	int level = 0;
 	int level_array = 0;
-	
+
 	jsoncons::json_decoder<jsoncons::json> decoder;
 
 	if (jobject_cache_schema.size() == 0)
@@ -261,29 +295,47 @@ int BackendCouch::db_init() {
 	if (buckets.size() > 0)
 		current_key = buckets[0];
 
+	if (buckets.size() > 1) {
+		int x0 = 0;
+	}
+
 	//jsoncons::json snew = set_schema_elemnt(schema, "employees");
 	//std::string jk=snew.to_string();
 
 	jsoncons::jsonschema::json_schema<jsoncons::json> compiled = jsoncons::jsonschema::make_json_schema(std::move(schema));
 
-	int i = 0;
+	
 
-	std::string current;
-	do {
-		current = couch_get_doc(i);
-		if (!current.empty()) {
-			jsoncons::json j = jsoncons::json::parse(current);
-			if (!validate_object(current_key, j, compiled,last_error_message))
-			{
-				return -1;
+	for (auto it = buckets.begin(); it != buckets.end(); it++)
+	{
+		int i = 0;
+	    const std::string& current_key=*it;
+		page_reset();
+		std::string current;
+		do {
+			bool isOK = false;
+		    current = db_bucket_get(current_key,i,isOK);
+			if (!current.empty()) {
+				jsoncons::json j = jsoncons::json::parse(current);
+				if (!validate_object(current_key, j, compiled, last_error_message))
+				{
+					return -1;
+				}
 			}
-		}
 		i++;
-	} while (!current.empty());
+		} while (!current.empty());
+    }
 	return 0;
 }
 
+void  BackendCouch::page_reset()
+{
+	_page_start = 0;
+	_doc_page.clear();
+}
+
 int BackendCouch::db_bucket_count(const std::string& bucket) {
+	page_reset();
 	if (schema_bucket_total() <= 1)
 	{
 		return couch_count_docs();
@@ -295,20 +347,61 @@ int BackendCouch::db_bucket_count(const std::string& bucket) {
 }
 std::string BackendCouch::db_bucket_get(const std::string& bucket, int i, bool& isOK) {
 	isOK = false;
-	if (schema_bucket_total() <= 1)
+	bool isInPage = i >= this->_page_start && i < _page_start + this->_doc_page.size();
+	bool isAtEnd= this->_doc_page.size()>0 && i >= this->_page_start && i < _page_start + this->_page_size;
+	if (!( isInPage || isAtEnd))
 	{
-		std::string ret = couch_get_doc(i);
-		if (!ret.empty())
-			isOK = true;
-		return ret;
+		if (i < _page_start)
+		{
+			if (schema_bucket_total() <= 1)
+			{
+				auto ret = couch_get_doc(i);
+				isOK = !ret.empty();
+				return ret;
+			}
+			else
+			{
+				auto ret = couch_get_doc(bucket, i);
+				isOK = !ret.empty();
+				return ret;
+			}
+		}
+		this->_page_start = i / this->_page_size * _page_size;
+		if (schema_bucket_total() <= 1)
+		{
+			auto ret = couch_get_doc_page(this->_page_start);
+			this->_doc_page = ret;
+			if (this->_doc_page.empty())
+			{
+				isOK = false;
+				return "";
+			}
+		}
+		else
+		{
+			auto ret = couch_get_doc_page(bucket, i);
+			this->_doc_page = ret;
+			if (this->_doc_page.empty())
+			{
+				isOK = false;
+				return "";
+			}
+		}
 	}
-	else
+
+
+
+	if (i >= this->_page_start && i < _page_start+this->_doc_page.size())
 	{
-		std::string ret = couch_get_doc(bucket,i);
-		if (!ret.empty())
-			isOK = true;
-		return ret;
+		isOK = true;
+		return this->_doc_page[i - this->_page_start];
 	}
+	else if (i >= this->_page_start && i < _page_start + this->_page_size - 1)
+	{
+		isOK = false;
+		return "";
+	}
+	return "";
 }
 
 int BackendCouch::save_data(const std::map<std::string, std::vector<std::string>>& jobject_cache)

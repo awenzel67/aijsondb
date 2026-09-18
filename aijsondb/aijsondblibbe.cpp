@@ -392,7 +392,7 @@ namespace DB_BE {
 		importers.clear();
 	}
 
-	int aijsondb_load_data_with_cache(
+	int aijsondb_load_data_with_cache (
 		const char* filename,
 		const char* connection_string,
 		const char* schema
