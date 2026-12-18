@@ -1,8 +1,10 @@
+/*
 #include "aijsondbimporter.hpp"
 #include "aijsondbloadwithimporter.h"
 #include <map>
-#include "aijsondblib.h"
+#include "aijsondblibbe.h"
 #include <jsoncons/json.hpp>
+using namespace DB_BE;
 
 int load_with_importer( IImporter* importer, const char* filepath,std::string& error)
 {
@@ -11,8 +13,8 @@ int load_with_importer( IImporter* importer, const char* filepath,std::string& e
 		error = "no importer";
 		return -1;
 	}
-	auto obc = get_object_cache();
-	obc->clear();
+	auto obc = get_current_backend();
+	obc->db_clear_cache();
 
 	if (!importer->init(filepath));
 	{
@@ -48,3 +50,4 @@ int load_with_importer( IImporter* importer, const char* filepath,std::string& e
 	}
 	return 0;
 }
+*/

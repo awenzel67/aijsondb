@@ -1,3 +1,13 @@
 target
 /build
 /out
+/python
+notes.txt
+data/employees_excel_schema.json
+data/employees_excel.json
+data/output_schema.json
+data/output.json
+data/sakila_schema.json
+data/sakila.json
+data/text/test_missing_row1_data2.test
+python/test.py

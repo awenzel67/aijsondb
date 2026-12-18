@@ -1,13 +1,24 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
-#include "../aijsondb/aijsondblib.h"
+//#include "../aijsondb/aijsondblib.h"
 #include <jsoncons/json.hpp>
 #include <jsoncons_ext/jsonschema/jsonschema.hpp>
 #include "quickjs.h"
 #include "../aijsondb/aijsondbresolver.h"
+#include "../aijsondb/aijsondblibbe.h"
+#include "../aijsondb/aijsondbBackendJSONFFile.h"
+#include "../aijsondb/aijsondbBackendCouchDB.h"
 #include <sstream>
 #include <filesystem>
 #include <memory>
+
+using namespace DB_BE;
+enum E_BACKEND {
+	E_JSON_FILE=0,
+	E_COUCHDB=1
+};
+
+E_BACKEND TEST_BACKEND = E_BACKEND::E_JSON_FILE;
 
 
 const char* test_data_dir()
@@ -15,25 +26,46 @@ const char* test_data_dir()
 	return TEST_DATA_DIR;
 }
 
+std::string set_test_conn_string_no()
+{
+	if (TEST_BACKEND == E_BACKEND::E_JSON_FILE) {
+		std::string path_data = test_data_dir();
+		path_data += "500 KB_V3XX.json";
+		return path_data;
+	}
+	else if (TEST_BACKEND == E_BACKEND::E_COUCHDB)
+		return "CouchDB http://admin:Tika.Es65@localhost:5984/companyXX";
+	return "";
+}
+
+std::string set_test_conn_string()
+{
+	if (TEST_BACKEND == E_BACKEND::E_JSON_FILE)
+	{
+		std::string path_data = test_data_dir();
+		path_data += "500 KB_V3.json";
+		return path_data;
+	}
+	else if (TEST_BACKEND == E_BACKEND::E_COUCHDB)
+		return "CouchDB http://admin:Tika.Es65@localhost:5984/company";
+	return "";
+}
+
 TEST_CASE("Test Domino Load", "[domino]") {
-	std::string path_data=test_data_dir();
-	path_data += "500 KB_V3.json";
+	auto path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(),path_schema.c_str());
     REQUIRE(res==0);
-	REQUIRE(strlen(aijsondb_last_error()) == 0);
+	REQUIRE(aijsondb_last_error().size() == 0);
 }
 
 
 const char* query_test1 = "var result = null;\n\n// Iterate through each employee\nfor (var i = 0; i < data.employees.length; i++) {\n    var employee = data.employees[i];\n    var projects = employee.profile.projects || [];\n    \n    // Iterate through each project of the employee\n    for (var j = 0; j < projects.length; j++) {\n        var project = projects[j];\n        \n        // Check if the project name matches\n        if (project.name === \"Incubate World-Class Schemas\") {\n            result = employee;\n            break;\n        }\n    }\n    \n    if (result !== null) {\n        break;\n    }\n};result";
 const char* query_test2 = "var result = data.employees[101];result";
 
-int aijsondb_query(const char* query, char* buffer, int nbuffer);
-
 TEST_CASE("Test Domino query bucket object", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -58,8 +90,7 @@ TEST_CASE("Test Domino query bucket object", "[domino]") {
 
 const char* query_test3 = "var result = data.employees;result";
 TEST_CASE("Test Domino query bucket array", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -161,28 +192,26 @@ TEST_CASE("Test Domino query excel load", "[domino]") {
 #endif
 
 TEST_CASE("Test Domino No Load Data", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V2X.json";
+	std::string path_data = set_test_conn_string_no();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V2.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
 	REQUIRE(res == -1);
-	REQUIRE(strlen(aijsondb_last_error()) > 0);
+	REQUIRE(aijsondb_last_error().size() > 0);
 }
 
 TEST_CASE("Test Domino No Load Schema", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V2.json";
+	std::string path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V2X.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
 	REQUIRE(res == -1);
-	REQUIRE(strlen(aijsondb_last_error()) > 0);
+	REQUIRE(aijsondb_last_error().size() > 0);
 }
 
-bool validate_object(const std::string& bucket, jsoncons::json& jobj, jsoncons::jsonschema::json_schema<jsoncons::json>& compiled);
+//bool validate_object(const std::string& bucket, jsoncons::json& jobj, jsoncons::jsonschema::json_schema<jsoncons::json>& compiled);
 
-void set_schema_version(jsoncons::json& schema);
+//void set_schema_version(jsoncons::json& schema);
 
 TEST_CASE("Test Domino Correct Schema", "[domino]") {
 
@@ -194,7 +223,7 @@ TEST_CASE("Test Domino Correct Schema", "[domino]") {
 
 	std::string schema_str = st.str();
 	jsoncons::json schema = jsoncons::json::parse(schema_str);
-	set_schema_version(schema);
+	IBackend::set_schema_version(schema);
 	REQUIRE(schema["$schema"]==jsoncons::jsonschema::schema_version::draft7());
 }
 
@@ -217,21 +246,21 @@ TEST_CASE("Test Domino Validate", "[domino]") {
 
 	std::string schema_str = st.str();
 	jsoncons::json schema = jsoncons::json::parse(schema_str);
-	set_schema_version(schema);	
+	IBackend::set_schema_version(schema);	
 
 
 	jsoncons::jsonschema::json_schema<jsoncons::json> compiled = jsoncons::jsonschema::make_json_schema(std::move(schema));
 
 	const char* bucket = "employees";
 	jsoncons::json jso=jo[bucket][0];
-	bool res = validate_object(bucket, jso, compiled);
+	std::string last_error_message;
+	bool res = IBackend::validate_object(bucket, jso, compiled,last_error_message);
 	REQUIRE(res);
 }
 
 
 TEST_CASE("Test Domino buckets index", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -250,8 +279,7 @@ let result=[data.employees[10].bindex,data.employees[10].eindex];
 
 
 TEST_CASE("Test aijsondb query issue 4", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -290,8 +318,7 @@ for (var i = 0; i < data.employees.length; i++) {
 */
 
 TEST_CASE("Test aijsondb query issue 2", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -352,8 +379,7 @@ for (var i = 0; i < data.employees.length; i++) {
 
 
 TEST_CASE("Test aijsondb query issue 1 undefined", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -846,8 +872,7 @@ TEST_CASE("Test aijsondb create result set bucket array", "[domino]") {
 
 
 TEST_CASE("Test Domino query bucket object result set object", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();// test_data_dir();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -877,8 +902,7 @@ TEST_CASE("Test Domino query bucket object result set object", "[domino]") {
 
 
 TEST_CASE("Test Domino query bucket object result set length", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string(); //test_data_dir();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -906,8 +930,7 @@ TEST_CASE("Test Domino query bucket object result set length", "[domino]") {
 }
 
 TEST_CASE("Test Domino query bucket object result set array", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string();// test_data_dir();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -937,8 +960,7 @@ TEST_CASE("Test Domino query bucket object result set array", "[domino]") {
 
 
 TEST_CASE("Test Domino query bucket object result set bucket array", "[domino]") {
-	std::string path_data = test_data_dir();
-	path_data += "500 KB_V3.json";
+	std::string path_data = set_test_conn_string(); //test_data_dir();
 	std::string path_schema = test_data_dir();
 	path_schema += "employeeSchemaDescription_V3.json";
 	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
@@ -964,3 +986,208 @@ TEST_CASE("Test Domino query bucket object result set bucket array", "[domino]")
 	int is_clear = aijsondb_result_set_clear(res);
 	REQUIRE(is_clear == 0);
 }
+
+
+#if FALSE
+TEST_CASE("testbe_json", "[domino]") {
+	std::string path_data = test_data_dir();
+	path_data += "500 KB_V3.json";
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend* ba = new BackendJsonFile(path_data);
+	REQUIRE(ba->db_exists(path_data) == true);
+	//delete ba;
+	//int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+}
+
+TEST_CASE("testbe_couch", "[domino]") {
+	std::string path_data = test_data_dir();
+	path_data += "500 KB_V3.json";
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend* ba = new BackendCouch("http://admin:Tika.Es65@localhost:5984", "company");
+	bool isex=ba->db_exists("company");
+	REQUIRE(isex == true);
+	delete ba;
+	//int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+}
+
+
+TEST_CASE("testbe_couch_init", "[domino]") {
+	std::string path_data = test_data_dir();
+	path_data += "500 KB_V3.json";
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend* ba = new BackendCouch("http://admin:Tika.Es65@localhost:5984", "company");
+
+	std::ifstream file(path_schema, std::ios::in | std::ios::binary);
+	std::ostringstream ss;
+	ss << file.rdbuf(); // Efficiently copies the entire buffer
+	ba->jobject_cache_schema = ss.str();
+
+	int ret = ba->db_init();
+	REQUIRE( ret == 0);
+	delete ba;
+	//int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+}
+
+TEST_CASE("testbe_couch_count", "[domino]") {
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend* ba = new BackendCouch("http://admin:Tika.Es65@localhost:5984", "company");
+
+	std::ifstream file(path_schema, std::ios::in | std::ios::binary);
+	std::ostringstream ss;
+	ss << file.rdbuf(); // Efficiently copies the entire buffer
+	ba->jobject_cache_schema = ss.str();
+
+	int ret = ba->db_init();
+	REQUIRE(ret == 0);
+	int res=ba->db_bucket_count("employees");
+	REQUIRE(res == 201);
+	bool isOK = false;
+	auto res100 = ba->db_bucket_get("employees",100,isOK);
+	std::cout << res100 << std::endl;
+	auto res100_2 = ba->db_bucket_get("employees", 100,isOK);
+	std::cout << res100_2 << std::endl;
+	delete ba;
+	//int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+}
+
+TEST_CASE("test_dbbe_file", "[domino]") {
+	std::string path_data = test_data_dir();
+	path_data += "500 KB_V3.json";
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend* ba = new BackendJsonFile(path_data);
+	int ret=DB_BE::aijsondb_load_data(ba, path_schema.c_str());
+	REQUIRE(ret == 0);
+	//delete ba;
+	//int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+}
+
+TEST_CASE("test_dbbe_couch", "[domino]") {
+	std::string path_data = test_data_dir();
+	path_data += "500 KB_V3.json";
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend * ba = new BackendCouch("http://admin:Tika.Es65@localhost:5984", "company");
+	int ret = DB_BE::aijsondb_load_data(ba, path_schema.c_str());
+	REQUIRE(ret == 0);
+	//delete ba;
+	//int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+}
+
+TEST_CASE("test_dbbe_couch_query", "[domino]") {
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend* ba = new BackendCouch("http://admin:Tika.Es65@localhost:5984", "company");
+	int ret = DB_BE::aijsondb_load_data(ba, path_schema.c_str());
+	REQUIRE(ret == 0);
+	const int nbuff = 10 * 1024;
+	char buff[nbuff];
+	DB_BE::aijsondb_query("var result=data.employees.length;", buff, nbuff);
+	std::cout << buff << std::endl;
+	//delete ba;
+	//int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+}
+
+TEST_CASE("test_dbbe_couch_query_bo", "[domino]") {
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	IBackend* ba = new BackendCouch("http://admin:Tika.Es65@localhost:5984", "company");
+	int res = DB_BE::aijsondb_load_data(ba, path_schema.c_str());
+	REQUIRE(res == 0);
+	char buffer[1024];
+	res = DB_BE::aijsondb_query(query_test1, buffer, 1024);
+	std::cout << "Query result: " << buffer << std::endl;
+	std::string sres(buffer);
+	try
+	{
+		jsoncons::json j = jsoncons::json::parse(sres);
+		REQUIRE(j["id"] == "E00001");
+	}
+	catch (const std::exception& e)
+	{
+		std::cerr << "Failed to parse JSON: " << e.what() << std::endl;
+		FAIL("JSON parsing failed");
+	}
+	REQUIRE(res == 0);
+}
+
+TEST_CASE("test_dbbe_couch_query_connection_string_bo", "[domino]") {
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	int res = DB_BE::aijsondb_load_data("CouchDB http://admin:Tika.Es65@localhost:5984/company", path_schema.c_str());
+	REQUIRE(res == 0);
+	char buffer[1024];
+	res = DB_BE::aijsondb_query(query_test1, buffer, 1024);
+	std::cout << "Query result: " << buffer << std::endl;
+	std::string sres(buffer);
+	try
+	{
+		jsoncons::json j = jsoncons::json::parse(sres);
+		REQUIRE(j["id"] == "E00001");
+	}
+	catch (const std::exception& e)
+	{
+		std::cerr << "Failed to parse JSON: " << e.what() << std::endl;
+		FAIL("JSON parsing failed");
+	}
+	REQUIRE(res == 0);
+}
+
+TEST_CASE("test_dbbe_file_query_connection_string_bo", "[domino]") {
+	std::string path_data = test_data_dir();
+	path_data += "500 KB_V3.json";
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	int res = DB_BE::aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+	REQUIRE(res == 0);
+	char buffer[1024];
+	res = DB_BE::aijsondb_query(query_test1, buffer, 1024);
+	std::cout << "Query result: " << buffer << std::endl;
+	std::string sres(buffer);
+	try
+	{
+		jsoncons::json j = jsoncons::json::parse(sres);
+		REQUIRE(j["id"] == "E00001");
+	}
+	catch (const std::exception& e)
+	{
+		std::cerr << "Failed to parse JSON: " << e.what() << std::endl;
+		FAIL("JSON parsing failed");
+	}
+	REQUIRE(res == 0);
+}
+
+TEST_CASE("Test Domino query bucket object result set object new", "[domino]") {
+	using namespace DB_BE;
+	std::string path_data = test_data_dir();
+	path_data += "500 KB_V3.json";
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	int res = DB_BE::aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+	REQUIRE(res == 0);
+	char buffer[1024];
+	int nbuffer = 1024;
+	res = DB_BE::aijsondb_query_result_set(query_test1);
+	REQUIRE(res == 0);
+	char bucket[256];
+	int nbucket = 265;
+	bucket[0] = '\0';
+	int is_array = 0;
+	int index_result = 0;
+	while (DB_BE::aijsondb_result_set_next(res, index_result, bucket, nbucket, buffer, nbuffer, &is_array) == 0)
+	{
+		jsoncons::json j = jsoncons::json::parse(buffer);
+		REQUIRE(j["id"] == "E00001");
+		REQUIRE(is_array == 0);
+		REQUIRE(strlen(bucket) == 0);
+		index_result++;
+	}
+	REQUIRE(index_result == 1);
+	int is_clear = DB_BE::aijsondb_result_set_clear(res);
+	REQUIRE(is_clear == 0);
+}
+#endif

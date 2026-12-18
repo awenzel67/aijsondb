@@ -1,7 +1,8 @@
 #include <bw/tempdir/tempdir.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
-#include "../aijsondb/aijsondblib.h"
+//#include "../aijsondb/aijsondblib.h"
+#include "../aijsondb/aijsondblibbe.h"
 #include <jsoncons/json.hpp>
 #include <jsoncons_ext/jsonschema/jsonschema.hpp>
 #include "quickjs.h"
@@ -17,11 +18,38 @@
 #define SAVE_TEST_DATA 1
 
 using namespace bw::tempdir;
+using namespace DB_BE;
+
+
 
 const char* test_data_dir_xlsx()
 {
 	return TEST_DATA_DIR;
 }
+
+
+using namespace DB_BE;
+enum E_BACKEND_EX {
+	E_JSON_FILE = 0,
+	E_COUCHDB = 1
+};
+
+E_BACKEND_EX TEST_BACKEND_EX = E_BACKEND_EX::E_JSON_FILE;
+
+TempDir temp_dir;
+
+std::string set_test_excel_conn_string()
+{
+	if (TEST_BACKEND_EX == E_BACKEND_EX::E_JSON_FILE)
+	{
+		std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
+		return path_data.string();
+	}
+	else if (TEST_BACKEND_EX == E_BACKEND_EX::E_COUCHDB)
+		return "CouchDB http://admin:Tika.Es65@localhost:5984/test_excel";
+	return "";
+}
+
 
 std::string xslx_add_file(const std::string fname)
 {
@@ -43,14 +71,16 @@ TEST_CASE("Test Domino query excel multiple woksheets", "[domino]") {
 	register_importer(op);
 	TempDir temp_dir;
 
-    std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
+    std::string cdata = set_test_excel_conn_string();
 	std::filesystem::path path_schema = temp_dir.path() / "employees_excel_schema.json";
 
 	//std::string pd = "C:/del/output2_utf8.json";
-	if (std::filesystem::exists(path_data))
+	IBackend* ib = get_backend(cdata.c_str());
+	if (ib->db_exists(ib->db_name()))
 	{
-		std::filesystem::remove(path_data);
+		ib->db_remove(ib->db_name());
 	}
+	delete ib;
 
 	if (std::filesystem::exists(path_schema))
 	{
@@ -60,7 +90,7 @@ TEST_CASE("Test Domino query excel multiple woksheets", "[domino]") {
 	std::string filename = "Employees.xlsx";
 	std::string pathxlsx = test_data_dir_xlsx();
 	std::string pathk = pathxlsx + "xlsx/" + filename;
-	int res = aijsondb_load_data_with_cache(pathk.c_str(), path_data.string().c_str(), path_schema.string().c_str());
+	int res = aijsondb_load_data_with_cache(pathk.c_str(), cdata.c_str(), path_schema.string().c_str());
 	REQUIRE(res == 0);
 	const int nbuffer = 1024 * 1000;
 	char* buffer = new char[nbuffer];
@@ -155,15 +185,16 @@ int run_excel(const std::string& xlsx_file, jsoncons::json& jvalue, jsoncons::js
 	std::unique_ptr<IBulkImporter> op(o);
 	register_importer(op);
 	TempDir temp_dir;
-	std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
+	std::string cdata = set_test_excel_conn_string();
 	std::filesystem::path path_schema = temp_dir.path() / "employees_excel_schema.json";
 
 	//std::string pd = "C:/del/output2_utf8.json";
-	if (std::filesystem::exists(path_data))
+	IBackend* ib = get_backend(cdata.c_str());
+	if (ib->db_exists(ib->db_name()))
 	{
-		std::filesystem::remove(path_data);
+		ib->db_remove(ib->db_name());
 	}
-
+	delete ib;
 	if (std::filesystem::exists(path_schema))
 	{
 		std::filesystem::remove(path_schema);
@@ -172,7 +203,7 @@ int run_excel(const std::string& xlsx_file, jsoncons::json& jvalue, jsoncons::js
 	//std::string filename = "Employees.xlsx";
 	std::string pathxlsx = test_data_dir_xlsx();
 	std::string pathk = pathxlsx + "xlsx/" + xlsx_file;
-	int res = aijsondb_load_data_with_cache(pathk.c_str(), path_data.string().c_str(), path_schema.string().c_str());
+	int res = aijsondb_load_data_with_cache(pathk.c_str(), cdata.c_str(), path_schema.string().c_str());
 	if (res != 0)
 	{
 		std::cerr << "Failed to load data: " << res << std::endl;
@@ -180,14 +211,14 @@ int run_excel(const std::string& xlsx_file, jsoncons::json& jvalue, jsoncons::js
 	}
 
 	{
-		std::ifstream file(path_data);
-		if (!file.is_open()) {
-			std::cerr << "Error: Could not open file '" << path_data << "'\n";
+		auto back = get_current_backend();
+		if (back==nullptr) {
+			std::cerr << "Error: Could not dump database: "  << std::endl;
 			return -1;
 		}
 
 		// Parse JSON from file
-		jvalue = jsoncons::decode_json<jsoncons::json>(file);
+		jvalue = back->db_dump();
 	}
 	{
 		std::ifstream file(path_schema);
@@ -204,8 +235,17 @@ int run_excel(const std::string& xlsx_file, jsoncons::json& jvalue, jsoncons::js
 
 bool check_schema_type(const jsoncons::json& jschema, const std::string& table, const std::string& column, const std::string& type) 
 {
-	std::string f1_d1 = jschema["properties"][table]["items"]["properties"][column]["type"].as_string();
-	return f1_d1 == type;
+	jsoncons::json jtype = jschema["properties"][table]["items"]["properties"][column]["type"];
+	if (jtype.is_array())
+	{
+		std::string f1_d1 = jschema["properties"][table]["items"]["properties"][column]["type"][0].as_string();
+		return f1_d1 == type;
+	}
+	else
+	{
+		std::string f1_d1 = jschema["properties"][table]["items"]["properties"][column]["type"].as_string();
+		return f1_d1 == type;
+	}
 }
 
 bool check_schema_description(const jsoncons::json& jschema, const std::string& table, const std::string& column, const std::string& description)
@@ -1558,15 +1598,18 @@ int test_excel_plus(const std::string& xlsx_file, jsoncons::json& jvalue, jsonco
 	register_importer(op);
 	TempDir temp_dir;
 
-	std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
+	//std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
+	std::string cdata = set_test_excel_conn_string();
 	std::filesystem::path path_schema = temp_dir.path() / "employees_excel_schema.json";
 
 	//std::string pd = "C:/del/output2_utf8.json";
-	if (std::filesystem::exists(path_data))
+	IBackend* ib = get_backend(cdata.c_str());
+	if (ib->db_exists(ib->db_name()))
 	{
-		std::filesystem::remove(path_data);
+		ib->db_remove(ib->db_name());
 	}
-
+	delete ib;
+	
 	if (std::filesystem::exists(path_schema))
 	{
 		std::filesystem::remove(path_schema);
@@ -1575,7 +1618,7 @@ int test_excel_plus(const std::string& xlsx_file, jsoncons::json& jvalue, jsonco
 	//std::string filename = "Employees.xlsx";
 	std::string pathxlsx = test_data_dir_xlsx();
 	std::string pathk = pathxlsx + "xlsx/" + xlsx_file;
-	int res = aijsondb_load_data_with_cache(pathk.c_str(), path_data.string().c_str(), path_schema.string().c_str());
+	int res = aijsondb_load_data_with_cache(pathk.c_str(), cdata.c_str(), path_schema.string().c_str());
 	if (res != 0)
 	{
 		std::cerr << "Failed to load data: " << res << std::endl;
@@ -1583,14 +1626,14 @@ int test_excel_plus(const std::string& xlsx_file, jsoncons::json& jvalue, jsonco
 	}
 
 	{
-		std::ifstream file(path_data);
-		if (!file.is_open()) {
-			std::cerr << "Error: Could not open file '" << path_data << "'\n";
+		auto back = get_current_backend();
+		if (back == nullptr) {
+			std::cerr << "Error: Could not dump database: " << std::endl;
 			return -1;
 		}
 
 		// Parse JSON from file
-		jvalue = jsoncons::decode_json<jsoncons::json>(file);
+		jvalue = back->db_dump();
 	}
 	{
 		std::ifstream file(path_schema);
@@ -1784,3 +1827,91 @@ TEST_CASE("Test Domino utc_posix", "[domino]") {
 		//REQUIRE(ret == "2023-02-15T11:30:00Z");
 	}
 }
+
+#if FALSE
+int test_excel_plus_backend(const std::string&  conn_string_temp,const std::string& xlsx_file, jsoncons::json& jvalue, jsoncons::json& jschema) {
+	jschema = jsoncons::json();
+	IBulkImporter* o = new ExcelImporterPlus();
+	std::unique_ptr<IBulkImporter> op(o);
+    DB_BE::register_importer(op);
+	TempDir temp_dir;
+
+	//std::filesystem::path path_data = temp_dir.path() / "employees_excel.json";
+
+	std::filesystem::path path_schema = temp_dir.path() / "employees_excel_schema.json";
+
+
+	//std::string pd = "C:/del/output2_utf8.json";
+	IBackend* backend = DB_BE::get_backend(conn_string_temp.c_str());
+	if (backend == nullptr)
+		return -1;
+
+	if (backend->db_exists(backend->db_name()))
+	{
+		backend->db_remove(backend->db_name());
+	}
+
+	if (std::filesystem::exists(path_schema))
+	{
+		std::filesystem::remove(path_schema);
+	}
+	delete backend;
+	backend = nullptr;
+
+	//std::string filename = "Employees.xlsx";
+	std::string pathxlsx = test_data_dir_xlsx();
+	std::string pathk = pathxlsx + "xlsx/" + xlsx_file;
+	int res = DB_BE::aijsondb_load_data_with_cache(pathk.c_str(),conn_string_temp.c_str(), path_schema.string().c_str());
+	if (res != 0)
+	{
+		std::cerr << "Failed to load data: " << res << std::endl;
+		return res;
+	}
+
+	{
+	
+	   IBackend* back=DB_BE::get_current_backend();
+		// Parse JSON from file
+		jvalue = back->db_dump();
+	}
+	{
+		std::ifstream file(path_schema);
+		if (!file.is_open()) {
+			std::cerr << "Error: Could not open file '" << path_schema << "'\n";
+			return -1;
+		}
+
+		// Parse JSON from file
+		jschema = jsoncons::decode_json<jsoncons::json>(file);
+	}
+	return 0;
+}
+
+TEST_CASE("Test Domino query excel couch sparse", "[domino]") {
+	jsoncons::json jvalue;
+	jsoncons::json jschema;
+	int load = test_excel_plus_backend("CouchDB http://admin:Tika.Es65@localhost:5984/testexcel","collapsed_cells.xlsx", jvalue, jschema);
+	REQUIRE(load == 0);
+	REQUIRE(load == 0);
+#if SAVE_TEST_DATA
+	{
+		std::ofstream ofs(xslx_add_file("output.json"));
+		// Write JSON to file with pretty-print formatting
+		ofs << jsoncons::pretty_print(jvalue);
+	}
+	{
+		std::ofstream ofs(xslx_add_file("output_schema.json"));
+		// Write JSON to file with pretty-print formatting
+		ofs << jsoncons::pretty_print(jschema);
+	}
+#endif
+	REQUIRE(jvalue.size() == 2);
+	char buffer[1024];
+	int re=DB_BE::aijsondb_query("var result=data.MySheet.length;",buffer,1024);
+	REQUIRE(re == 0);
+	REQUIRE(std::string("1") == buffer);
+	re = DB_BE::aijsondb_query("var result=data.Sheet1.length;", buffer, 1024);
+	REQUIRE(re == 0);
+	REQUIRE(std::string("5") == buffer);
+}
+#endif

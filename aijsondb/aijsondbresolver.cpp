@@ -3,10 +3,10 @@
 #include <string>
 #include <vector>
 #include <jsoncons/json.hpp>
-#include "aijsondblib.h"
+#include "aijsondblibbe.h"
 #include "aijsondbindex.h"
 #include "aijsondbresolver.h"
-
+using namespace DB_BE;
 bool isInteger(double value) {
 	// Use an epsilon tolerance to handle floating-point rounding errors
 	constexpr double epsilon = std::numeric_limits<double>::epsilon();
@@ -84,6 +84,161 @@ void toJson2(JSContext* ctx, const JSValue& jsv,jsoncons::json& j)
 	}
 }
 
+void toJsonWithVirtual(JSContext* ctx, const JSValue& jsv, jsoncons::json& j)
+{
+	if (JS_IsString(jsv))
+	{
+		const char* str_val = JS_ToCString(ctx, jsv);
+		j = jsoncons::json(str_val);
+		JS_FreeCString(ctx, str_val);
+	}
+	else if (JS_IsBool(jsv))
+	{
+		bool bool_val = JS_ToBool(ctx, jsv);
+		j = jsoncons::json(bool_val);
+	}
+	else if (JS_IsUndefined(jsv))
+	{
+		j = jsoncons::json(nullptr);
+	}
+	else if (JS_IsDate(jsv))
+	{
+		JSValue jjson = JS_JSONStringify(ctx, jsv, JS_UNDEFINED, JS_UNDEFINED);
+		const char* jsh = JS_ToCString(ctx, jjson);
+		if (jsh != nullptr)
+		{
+			size_t lstr = strlen(jsh);
+			if (lstr > 4)
+			{
+				std::string requote(jsh + 1, lstr - 2);
+				j = jsoncons::json(requote);
+			}
+			else
+			{
+				j = jsoncons::json(nullptr);
+			}
+		}
+		else
+		{
+			j = jsoncons::json(nullptr);
+		}
+		JS_FreeCString(ctx, jsh);
+	}
+	else if (JS_IsNumber(jsv))
+	{
+		int tag = JS_VALUE_GET_TAG(jsv);
+		//bool ko= tag == JS_TAG_INT || JS_TAG_IS_FLOAT64(tag);
+		if (JS_TAG_IS_FLOAT64(tag)) {
+			double num_val;
+			if (JS_ToFloat64(ctx, &num_val, jsv) >= 0)
+			{
+				if (isInteger(num_val)) {
+					long ni = std::lround(num_val);
+					j = jsoncons::json(ni);
+				}
+				else {
+					j = jsoncons::json(num_val);
+				}
+			}
+		}
+		else if (tag == JS_TAG_INT) {
+			int32_t int_val;
+			if (JS_ToInt32(ctx, &int_val, jsv) >= 0)
+			{
+				j = jsoncons::json(int_val);
+			}
+		}
+	}
+	else if (JS_IsArray(jsv))
+	{
+		j = jsoncons::json(jsoncons::json_array_arg, { });
+		int64_t length;
+		int gu = JS_GetLength(ctx, jsv, &length);
+		for (int i = 0; i < length; i++)
+		{
+			JSValue jsve = JS_GetPropertyUint32(ctx, jsv, i);
+			if (!JS_IsException(jsve))
+			{
+				jsoncons::json jnew;
+				toJsonWithVirtual(ctx, jsve, jnew);
+				j.push_back(jnew);
+				JS_FreeValue(ctx, jsve);
+			}
+		}
+	}
+	else if (JS_IsObject(jsv))
+	{
+		if (is_virtual_result_object(ctx, jsv))
+		{
+			int eindex_ok = -1;
+			int bindex_ok = -1;
+			JSValue jsvo = JS_GetPropertyStr(ctx, jsv, "eindex");
+			if (!JS_IsException(jsvo))
+			{
+				int32_t eindex;
+				if (JS_ToInt32(ctx, &eindex, jsvo) >= 0)
+				{
+					eindex_ok = eindex;
+				}
+				JS_FreeValue(ctx, jsvo);
+			}
+			JSValue jsvb = JS_GetPropertyStr(ctx, jsv, "bindex");
+			if (!JS_IsException(jsvb))
+			{
+				int32_t bindex;
+				if (JS_ToInt32(ctx, &bindex, jsvb) >= 0)
+				{
+					bindex_ok = bindex;
+				}
+				JS_FreeValue(ctx, jsvb);
+			}
+			if (bindex_ok >= 0 && eindex_ok >= 0)
+			{
+				auto backend=get_current_backend();
+				jsoncons::json schema = jsoncons::json::parse(backend->jobject_cache_schema);
+				std::vector<std::string> buckets = backend->get_buckets_from_schema(schema);
+				j = jsoncons::json(nullptr);
+				std::string bucket_name = "";
+				if (bindex_ok < buckets.size())
+				{
+					bucket_name = buckets[bindex_ok];
+					bool isOK = false;
+					std::string val = backend->db_bucket_get(bucket_name, eindex_ok, isOK);
+					if (isOK)
+					{
+						j = jsoncons::json::parse(val);
+					}
+				}
+			}
+			else
+			{
+				j = jsoncons::json(nullptr);
+			}
+		}
+		else
+		{
+			JSPropertyEnum* properties;
+			uint32_t nproperties;
+			j = jsoncons::json(jsoncons::json_object_arg);
+			int gpn = JS_GetOwnPropertyNames(ctx, &properties, &nproperties, jsv, JS_GPN_STRING_MASK);
+			for (uint32_t i = 0; i < nproperties; i++)
+			{
+				const char* prop_name = JS_AtomToCString(ctx, properties[i].atom);
+				JSValue jsve = JS_GetProperty(ctx, jsv, properties[i].atom);
+				if (!JS_IsException(jsve)) {
+					jsoncons::json jnew;
+					toJsonWithVirtual(ctx, jsve, jnew);
+					j[prop_name] = jnew;
+					JS_FreeValue(ctx, jsve);
+				}
+				JS_FreeAtom(ctx, properties[i].atom);
+			}
+			js_free(ctx, properties);
+		}
+	}
+}
+
+/*
 void toJsonWithVirtual(JSContext* ctx, const JSValue& jsv, jsoncons::json& j)
 {
 	if (JS_IsString(jsv))
@@ -225,7 +380,7 @@ void toJsonWithVirtual(JSContext* ctx, const JSValue& jsv, jsoncons::json& j)
 		}
 	}
 }
-
+*/
 
 size_t save_result(std::map<size_t,jsoncons::json>& mapj, jsoncons::json& j)
 {
