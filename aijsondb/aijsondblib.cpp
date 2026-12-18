@@ -747,7 +747,18 @@
 				if (!j.is_null())
 				{
 					JS_FreeValue(ctx, jsv);
-					ret = save_result(result_set_map, j);
+					if (j.is_array() && j.empty())
+					{
+						ret = 1;
+					}
+					else if (j.is_object() && j.empty())
+					{
+                        ret = 2;
+					}
+					else
+					{
+						ret = save_result(result_set_map, j);
+					}
 				}
 				else
 				{

@@ -19,7 +19,7 @@ bool IBackend::validate_object(const std::string& bucket, jsoncons::json& jobj, 
 	bool valid = true;
 	try
 	{
-	   valid=compiled.is_valid(ja);
+	  compiled.validate(ja);
 	}
 	catch (const std::exception& e)
 	{

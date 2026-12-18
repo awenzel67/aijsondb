@@ -1,6 +1,36 @@
 #include "aijsondbBackendCouchDB.h"
 #include <iostream>
 #include <cpr/cpr.h>
+
+class MTimer {
+	std::chrono::steady_clock::time_point _last_tp;
+	long long _total;
+public:
+	void start()
+	{
+		_last_tp = std::chrono::steady_clock::now();
+	}
+	void add_start()
+	{
+		_last_tp = std::chrono::steady_clock::now();
+	}
+	long long add_end()
+	{
+		auto now = std::chrono::steady_clock::now();
+		auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - _last_tp).count();
+		_last_tp = now;
+		_total += elapsed;
+		return elapsed;
+	}
+	long long total() {
+		return _total;
+	}
+};
+
+MTimer timer_db_bucket_get;
+MTimer timer_db_validate;
+MTimer timer_db_parse;
+
 bool BackendCouch::db_exists(const std::string& name)
 {
     if (this->_base_url_couch.empty())
@@ -154,25 +184,31 @@ std::string  BackendCouch::couch_get_doc(int index)
 
 std::vector<std::string>  BackendCouch::couch_get_doc_page(int start)
 {
+	timer_db_bucket_get.add_start();
 	std::vector<std::string> ret;
 	//std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_only_docs_array + "?skip=" + std::to_string(index) + "&limit=1&include_docs=true";
 
 	std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_only_docs_array + "?skip=" + std::to_string(start) + "&limit="+ std::to_string(_page_size)+"&include_docs=true";
 	cpr::Response r = cpr::Get(cpr::Url{ url });
+	timer_db_bucket_get.add_end();
 	if (r.status_code == 200) {
+		timer_db_parse.add_start();
 		auto data = jsoncons::json::parse(r.text);
 		size_t nrows = data["rows"].size();
 		for (size_t irow=0;irow<nrows;irow++) {
 			ret.push_back(data["rows"][irow]["doc"].to_string());
 		}
+		timer_db_parse.add_end();
 	}
 	return ret;
 }
 
 std::string  BackendCouch::couch_get_doc(const std::string& bucket,int index)
 {
+	timer_db_bucket_get.add_start();
 	std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_bucket_docs_array + "?skip=" + std::to_string(index) + "&limit=1&include_docs=true&key=\""+bucket+"\"";
 	cpr::Response r = cpr::Get(cpr::Url{ url });
+	timer_db_bucket_get.add_end();
 	if (r.status_code == 200) {
 		auto data = jsoncons::json::parse(r.text);
 		if (data["rows"].size() > 0) {
@@ -190,17 +226,21 @@ std::string  BackendCouch::couch_get_doc(const std::string& bucket,int index)
 
 std::vector<std::string>  BackendCouch::couch_get_doc_page(const std::string& bucket,int start)
 {
+	timer_db_bucket_get.add_start();
 	std::vector<std::string> ret;
 	//std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_only_docs_array + "?skip=" + std::to_string(start) + "&limit=" + " &include_docs = true";
 	std::string url = get_couch_talk_design_doc_url() + "/_view/" + couch_talk_view_bucket_docs_array + "?skip=" + std::to_string(start) + "&limit=" + std::to_string(_page_size) + "&include_docs=true&key=\"" + bucket + "\"";
 
 	cpr::Response r = cpr::Get(cpr::Url{ url });
+	timer_db_bucket_get.add_end();
 	if (r.status_code == 200) {
+		timer_db_parse.add_start();
 		auto data = jsoncons::json::parse(r.text);
 		size_t nrows = data["rows"].size();
 		for (size_t irow = 0; irow < nrows; irow++) {
 			ret.push_back(data["rows"][irow]["doc"].to_string());
 		}
+		timer_db_parse.add_end();
 	}
 	return ret;
 }
@@ -234,7 +274,7 @@ bool  BackendCouch::couch_save_doc(const std::string& bucket,const std::string& 
 int BackendCouch::db_init() {
 	jsoncons::json designDoc;
 	jsoncons::json viewCount = db_view(_bucket_key);
-
+	timer_db_bucket_get.start();
 	if (!db_exists(_data_base)) {
 		last_error_message = "Error opening data file";
 		return -1;
@@ -317,7 +357,10 @@ int BackendCouch::db_init() {
 		    current = db_bucket_get(current_key,i,isOK);
 			if (!current.empty()) {
 				jsoncons::json j = jsoncons::json::parse(current);
-				if (!validate_object(current_key, j, compiled, last_error_message))
+			    timer_db_validate.add_start();
+				auto is_valid = validate_object(current_key, j, compiled, last_error_message);
+				timer_db_validate.add_end();
+				if (!is_valid)
 				{
 					return -1;
 				}
@@ -325,6 +368,9 @@ int BackendCouch::db_init() {
 		i++;
 		} while (!current.empty());
     }
+	std::cout << "Timer DB Get: " << timer_db_bucket_get.total() << std::endl;
+	std::cout << "Timer Validate: " << timer_db_validate.total() << std::endl;
+	std::cout << "Timer Parse: " << timer_db_parse.total() << std::endl;
 	return 0;
 }
 
@@ -345,6 +391,9 @@ int BackendCouch::db_bucket_count(const std::string& bucket) {
 		return couch_count_docs(bucket);
 	}
 }
+
+
+
 std::string BackendCouch::db_bucket_get(const std::string& bucket, int i, bool& isOK) {
 	isOK = false;
 	bool isInPage = i >= this->_page_start && i < _page_start + this->_doc_page.size();
