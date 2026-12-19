@@ -7,7 +7,7 @@
 #include <jsoncons_ext/jsonschema/jsonschema.hpp>
 #include "quickjs.h"
 #include "../aijsondb/aijsondbresolver.h"
-#include "../aijsondbexcel/aijsondbimportexcelPlus.h"
+#include "../aijsondbexcel/aijsondbimportexcelplus.h"
 #include <sstream>
 #include <filesystem>
 #include <memory>
