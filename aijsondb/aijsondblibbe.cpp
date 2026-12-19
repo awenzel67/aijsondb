@@ -527,7 +527,18 @@ namespace DB_BE {
 				if (!j.is_null())
 				{
 					JS_FreeValue(ctx, jsv);
-					ret = save_result(result_set_map, j);
+                    if (j.is_array() && j.empty())
+					{
+						ret = -2;
+					}
+					else if (j.is_object() && j.empty())
+					{
+						ret = -3;
+					}
+					else
+					{
+						ret = save_result(result_set_map, j);
+					}
 				}
 				else
 				{
@@ -604,6 +615,11 @@ namespace DB_BE {
 	int aijsondb_result_set_clear(int index_result_set)
 	{
 		std::lock_guard<std::mutex> lock(mtx);
+
+		if (index_result_set<0)
+		{
+			return 0;
+		}
 
 		auto df = result_set_map.find(index_result_set);
 		if (df != result_set_map.end())
