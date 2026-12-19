@@ -987,6 +987,23 @@ TEST_CASE("Test Domino query bucket object result set bucket array", "[domino]")
 	REQUIRE(is_clear == 0);
 }
 
+TEST_CASE("Test Domino query bucket object result set emty array", "[domino]") {
+	std::string path_data = set_test_conn_string(); //test_data_dir();
+	std::string path_schema = test_data_dir();
+	path_schema += "employeeSchemaDescription_V3.json";
+	int res = aijsondb_load_data(path_data.c_str(), path_schema.c_str());
+	REQUIRE(res == 0);
+	char buffer[1024];
+	int nbuffer = 1024;
+	res = aijsondb_query_result_set("result=[]");
+	REQUIRE(res == -2);
+	int is_clear = aijsondb_result_set_clear(res);
+	REQUIRE(is_clear == 0);
+	res = aijsondb_query_result_set("result={}");
+	REQUIRE(res == -3);
+	is_clear = aijsondb_result_set_clear(res);
+	REQUIRE(is_clear == 0);
+}
 
 #if FALSE
 TEST_CASE("testbe_json", "[domino]") {
